@@ -72,10 +72,8 @@ mu_g = CP.PropsSI('V', 'P', p0, 'Q', 1, 'Water') # Pa-s
 def q_lin(z):
     return q0 * np.sin(np.pi*z/H)
 
-'''
 def q_flux(z):
     return q_lin(z)/perimeter
-'''
 
 def mesh_space(N, height=H):
     z_space = np.linspace(0, height, N+1)
@@ -87,7 +85,6 @@ def enthalpy_finder(N):
     h_space = np.zeros(N+1)
     h_space[0] = h0 #initial condition
     for i in range(N):
-        h_space[i+1]
         h_space[i+1] = h_space[i] + q_lin(z_space[i])/mdot*dz
     return z_space, h_space
 
@@ -218,6 +215,23 @@ def pressure_plotter(N):
     plt.grid()
     plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-pressure-vs-z'))
     plt.close()
+
+def diddy_boelter():
+    Re, Pr = dimensionless_groups()
+    Nu = 0.023 * Re**0.8 * Pr**0.4
+    h = Nu*k/d_h
+    return h
+
+def heat_constants(T_w):
+    '''
+    in-progress
+    '''
+    #HT at the boundary
+    if T_w <= T_sat(p0):
+        pass
+        #single phase
+
+
 
     
 plot_heat(100)
