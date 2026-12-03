@@ -54,8 +54,8 @@ if reactor_type == 2:
 
 #initial constant properties
 A_f = (pitch)**2-0.25*np.pi*d_rod**2
-x0 = np.pi*d_rod
-d_h = 4*A_f/x0
+perimeter = np.pi*d_rod
+d_h = 4*A_f/perimeter
 mdot = G*A_f
 g = 9.81
 c_p = CP.PropsSI('C', 'P', p0, 'T', T_f0, 'Water') # J/kg-K
@@ -74,7 +74,7 @@ def q_lin(z):
 
 '''
 def q_flux(z):
-    return q_lin(z)/x0
+    return q_lin(z)/perimeter
 '''
 
 def mesh_space(N, height=H):
@@ -156,18 +156,26 @@ def determine_pressure_props(x_e):
     returns specific volume and friction factor for `pressure_finder()`
     '''
     Re = dimensionless_groups()[0]
-    #friction factor correlation (Blasius for one-phase and modified Blasius for two-phase)
+    #friction factor correlation (Blasius for one-phase and Darcy for two-phase)
     f_1p = 0.316*Re**(-0.25) # Blasius
-    f_2p = 0.046*Re**(-0.2) * (mu_f/mu_g)**(-0.2) # Modified Blasius
     if x_e <= 0:
         #subcooled
         v = 1/rho
         f = f_1p
         return v, f
-    v_m = v_f + x0*(v_g-v_f)
-    return v_m, f_1p
+    if x_e > 1:
+        x=1
+    else:
+        x=x_e #same in vapor dome
+    v_m = v_f + x*(v_g-v_f)
+    mu_m = (x/mu_g + (1-x)/mu_f)**(-1)
+    f_2p = f_1p * (mu_m/mu)**0.25
+    return v_m, f_2p
 
 def pressure_finder(N):
+    '''
+    looking kinda wrong atm
+    '''
     z_space, h_space = enthalpy_finder(N)
     dz = H/N
 
