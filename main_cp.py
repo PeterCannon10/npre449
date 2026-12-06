@@ -4,7 +4,8 @@ import CoolProp.CoolProp as CP
 import os
 
 #reactor_type = int(input("Enter the type of reactor (1 for PWR, 2 for BWR): "))
-reactor_type = 1 #REMOVE IN FINAL SUBMISSION
+reactor_type = 2 #REMOVE IN FINAL SUBMISSION
+debug_output = True #MAKE FALSE IN FINAL SUBMISSION
 
 #Directory for generated figures
 FIG_DIR = 'figures'
@@ -252,7 +253,7 @@ def T_wall_finder(q_flux, T_m, T_s, P, x_e):
     B = S*h_NB_finder(P, q_flux)
     return (A**2*T_m + B**2*T_s + ((A**2+B**2)*q_flux**2 - A**2*B**2*(T_m-T_s)**2)**(0.5))/(A**2 + B**2)
 
-def temperature_finder(N):
+def temperature_finder1(N):
     z_space, P, x_e, v_m, dP_fric, dP_grav, dP_acc = pressure_finder(N)
     h_space = enthalpy_finder(N)[-1]
     h_1p = diddy_boelter()
@@ -294,8 +295,8 @@ def temperature_finder(N):
                 break
     return z_space, T_m, T_s, T_co, z_onb, z_sat
 
-def temperature_plotter(N):
-    z_space, T_m, T_s, T_co, z_onb, z_sat = temperature_finder(N)
+def temperature_plotter1(N):
+    z_space, T_m, T_s, T_co, z_onb, z_sat = temperature_finder1(N)
 
     # Coolant Temperature
     plt.figure()
@@ -327,6 +328,78 @@ def temperature_plotter(N):
     plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-clad-outer-temperature-vs-z.png'))
     plt.close()
 
+def dT_clad(q_lin):
+    r_fuel = d_fuel/2
+    r_ci = r_fuel + t_gap
+    r_co = d_rod/2
+    return q_lin/(2*np.pi*k_clad)*np.log(r_co/r_ci)
+
+def dT_gap(q_lin):
+    r_fuel = d_fuel/2
+    r_ci = r_fuel + t_gap
+    r_co = d_rod/2
+    return q_lin/(2*np.pi*k_gap)*np.log(r_ci/r_fuel)
+
+def dT_fuel(q_lin):
+    r_fuel = d_fuel/2
+    r_ci = r_fuel + t_gap
+    r_co = d_rod/2
+    return q_lin/(4*np.pi*k_fuel)
+
+def temperature_finder2(N):
+    z_space, T_m, T_s, T_co, z_onb, z_sat = temperature_finder1(N)
+
+    T_ci = T_co + dT_clad(q_lin(z_space))
+    T_fo = T_ci + dT_gap(q_lin(z_space))
+    T_cl = T_fo + dT_fuel(q_lin(z_space))
+
+    return z_space, T_m, T_s, T_co, T_ci, T_fo, T_cl
+
+def temperature_plotter2(N):
+    z_space, T_m, T_s, T_co, T_ci, T_fo, T_cl = temperature_finder2(N)
+
+    # Max Temperatures
+    if debug_output:
+        print(f'Max Centerline Temperature: {str(np.max(T_cl)-273.15)}°C')
+        print(f'Max Fuel Surface Temperature: {str(np.max(T_fo)-273.15)}°C')
+        print(f'Max Coolant Temperature: {str(np.max(T_m)-273.15)}°C')
+        print(f'Max Clad Inner Surface Temperature: {str(np.max(T_ci)-273.15)}°C')
+        print(f'Max Clad Outer Surface Temperature: {str(np.max(T_co)-273.15)}°C')
+
+    # Clad Inner Surface Temperature
+    plt.figure()
+    plt.plot(T_ci-273.15, z_space, color=reactor_color, label="Clad Inner Temperature")
+    plt.plot(T_s-273.15, z_space, ls='--', color = 'black', label='Saturation Temperature')
+    plt.xlabel('Temperature (°C)')
+    plt.ylabel('$z$ (m)')
+    plt.legend()
+    plt.grid()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-clad-inner-temperature-vs-z'))
+    plt.close()
+
+    # Fuel Surface Temperature
+    plt.figure()
+    plt.plot(T_fo-273.15, z_space, color=reactor_color, label="Fuel Surface Temperature")
+    plt.plot(T_s-273.15, z_space, ls='--', color = 'black', label='Saturation Temperature')
+    plt.xlabel('Temperature (°C)')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-fuel-surface-temperature-vs-z'))
+    plt.close()
+
+    # Centerline Temperature
+    plt.figure()
+    plt.plot(T_cl-273.15, z_space, color=reactor_color, label="Centerline Temperature")
+    plt.plot(T_s-273.15, z_space, ls='--', color = 'black', label='Saturation Temperature')
+    plt.xlabel('Temperature (°C)')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-centerline-temperature-vs-z'))
+    plt.close()
+
 #plot_heat(100)
 #pressure_plotter(1000)
-temperature_plotter(1000)
+temperature_plotter1(1000)
+temperature_plotter2(1000)
