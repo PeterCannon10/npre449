@@ -67,6 +67,10 @@ v_f = 1/CP.PropsSI('D', 'P', p0, 'Q', 0, 'Water') # m^3/kg
 v_g = 1/CP.PropsSI('D', 'P', p0, 'Q', 1, 'Water') # m^3/kg
 mu_f = CP.PropsSI('V', 'P', p0, 'Q', 0, 'Water') # Pa-s
 mu_g = CP.PropsSI('V', 'P', p0, 'Q', 1, 'Water') # Pa-s
+rho_f = CP.PropsSI('D', 'P', p0, 'Q', 0, 'Water') # kg/m^3
+rho_g = CP.PropsSI('D', 'P', p0, 'Q', 1, 'Water') # kg/m^3
+P_c = 22.064e6 # Pa
+MM_w = 18.015 # g/mol
 
 # heat fluxes
 def q_lin(z):
@@ -217,22 +221,112 @@ def pressure_plotter(N):
     plt.close()
 
 def diddy_boelter():
+    '''
+    Finds single phase HTC h
+    '''
     Re, Pr = dimensionless_groups()
     Nu = 0.023 * Re**0.8 * Pr**0.4
     h = Nu*k/d_h
     return h
 
-def heat_constants(T_w):
+def h_NB_finder(P, q_flux):
     '''
-    in-progress
+    Finds HTC in 2 phase, accounts for nucleate boiling
     '''
-    #HT at the boundary
-    if T_w <= T_sat(p0):
-        pass
-        #single phase
+    h_NB = 55*(P/P_c)**0.12*q_flux**(2/3)*(-np.log10(P/P_c))**(-0.55)*MM_w**(-0.5)
+    return h_NB
 
+def liu_winterton_consts(x_e):
+    Re, Pr = dimensionless_groups()
+    if x_e >= 0:
+        x = x_e
+    elif x_e < 0:
+        x = 0
+    F = (1 + x*Pr*(rho_f/rho_g-1))**0.35
+    S = (1 + 0.055*F**0.1*Re**0.16)**(-1)
+    return F, S
 
+def T_wall_finder(q_flux, T_m, T_s, P, x_e):
+    F, S = liu_winterton_consts(x_e)
+    A = F*diddy_boelter()
+    B = S*h_NB_finder(P, q_flux)
+    return (A**2*T_m + B**2*T_s + ((A**2+B**2)*q_flux**2 - A**2*B**2*(T_m-T_s)**2)**(0.5))/(A**2 + B**2)
 
-    
-plot_heat(100)
-pressure_plotter(1000)
+def temperature_finder(N):
+    z_space, P, x_e, v_m, dP_fric, dP_grav, dP_acc = pressure_finder(N)
+    h_space = enthalpy_finder(N)[-1]
+    h_1p = diddy_boelter()
+
+    T_s = np.zeros(N+1) # saturation temperature
+    T_m = np.zeros(N+1) # mean coolant temperature
+    T_co = np.zeros(N+1) # clad outer temperature
+    onb_check = np.full(N+1, False) # checks for ONB
+
+    z_onb = None
+    z_sat = None
+    for i in range(N+1):
+        T_s[i] = T_sat(P[i])
+
+        if x_e[i] < 0:
+            # subcooled liquid
+            T_m_i = (h_space[i] - h0)/c_p + T_f0
+            if T_m_i < T_s[i]:
+                # checks under saturation
+                T_m[i] = T_m_i
+            else:
+                # if over satuarion
+                T_m[i] = T_s[i]
+        else:
+            T_m[i] = T_s[i] # saturation temperature
+
+        T_co[i] = T_m[i] + q_flux(z_space[i])/h_1p
+        if T_co[i] >= T_s[i]:
+            # ONB
+            onb_check[i] = True
+            T_co[i] = T_wall_finder(q_flux(z_space[i]), T_m[i], T_s[i], P[i], x_e[i])
+
+        if True in onb_check:
+            onb_idx = np.argwhere(onb_check == True)[0][0]
+            z_onb = z_space[onb_idx]
+        for j in range(len(x_e)):
+            if x_e[j] >= 0:
+                z_sat = z_space[j]
+                break
+    return z_space, T_m, T_s, T_co, z_onb, z_sat
+
+def temperature_plotter(N):
+    z_space, T_m, T_s, T_co, z_onb, z_sat = temperature_finder(N)
+
+    # Coolant Temperature
+    plt.figure()
+    plt.plot(T_m-273.15, z_space, color=reactor_color, label='Fluid Temperature')
+    plt.plot(T_s-273.15, z_space, ls='--', color = 'black', label='Saturation Temperature')
+    if z_onb is not None:
+        plt.axhline(z_onb, color='gray', ls='--', label='ONB')
+    if z_sat is not None:
+        plt.axhline(z_sat, color='gray', ls='-.', label='Saturated Boiling')
+    plt.xlabel('Temperature (°C)')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-fluid-temperature-vs-z.png'))
+    plt.close()
+
+    # Clad Outer Surface Temperature
+    plt.figure()
+    plt.plot(T_co-273.15, z_space, color=reactor_color, label='Clad Outer Temperature')
+    plt.plot(T_s-273.15, z_space, ls='--', color = 'black', label='Saturation Temperature')
+    if z_onb is not None:
+        plt.axhline(z_onb, color='gray', ls='--', label='ONB')
+    if z_sat is not None:
+        plt.axhline(z_sat, color='gray', ls='-.', label='Saturated Boiling')
+    plt.xlabel('Temperature (°C)')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-clad-outer-temperature-vs-z.png'))
+    plt.close()
+
+#plot_heat(100)
+#pressure_plotter(1000)
+temperature_plotter(1000)
