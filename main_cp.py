@@ -526,7 +526,35 @@ def dnbr_finder(N):
             dnbr_uniform[i] = q_cr[i]/q_1p[i]
 
         if i != 0:
-            pass #LAST SEEN HERE
+            C = 4.23e6*(1-x_e[i])**7.9/(G**1.72) # 1/m
+            integral_term = q_1p[:(i+1)]*np.exp(-C*(z_space[i]-z_space[:(i+1)]))
+            F_num = C * np.trapezoid(integral_term, dx=dz) # trapezoidal rule chosen for integral approx P.S. why doesnt np.trapz() work anymore? 
+            F_denom = q_1p[i]*(1-np.exp(-C*z_space[i]))
+            Fs[i] = F_num/F_denom
+            dnbr[i] = q_cr[i]/(Fs[i]*q_1p[i])
+    return z_space, dnbr, dnbr_uniform, q_cr, q_1p, Fs, x_e
+
+def dnbr_plotter(N):
+    z_space, dnbr, dnbr_uniform, q_cr, q_1p, Fs, x_e = dnbr_finder(N)
+
+    min_idx = np.argwhere(dnbr[1:] == np.min(dnbr[1:]))[0][0] + 1 # Avoiding the 0 at idx 0
+    mdnbr = dnbr[min_idx]
+    if debug_output:
+        print(f'{reactor_name}: MDNBR = {mdnbr}') #BWR fails criteria, PWR passes criteria.
+
+    # DNBR
+    plt.figure()
+    plt.plot(dnbr, z_space, color=reactor_color, label='DNBR')
+    if reactor_type == 1:
+        plt.axvline(1.3, color='black', ls='--', label='MDNBR limit 1.3')
+    elif reactor_type == 2:
+        plt.axvline(1.9, color='black', ls='--', label='MDNBR limit 1.9')
+    plt.xlabel('DNBR')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-dnbr-vs-z'))
+    plt.close()
 
 
 
@@ -534,9 +562,11 @@ def main():
     #plot_heat(100)
     #pressure_plotter(1000)
     #temperature_plotter1(1000)
-    #temperature_plotter2(1000)
+    temperature_plotter2(1000)
 
     if reactor_type == 2:
         two_phase_plotter(1000)
+
+    dnbr_plotter(1000)
 
 main()
