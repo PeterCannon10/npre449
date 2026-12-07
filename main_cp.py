@@ -399,7 +399,144 @@ def temperature_plotter2(N):
     plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-centerline-temperature-vs-z'))
     plt.close()
 
-#plot_heat(100)
-#pressure_plotter(1000)
-temperature_plotter1(1000)
-temperature_plotter2(1000)
+def void_fraction(x_e):
+    x = x_e.copy()
+    x[x < 0] = 0
+    x[x > 1] = 1
+
+    rho_m = (x*v_g + (1-x)*v_f)**(-1)
+    alpha = (rho_m-rho_f)/(rho_g-rho_f)
+    return alpha
+
+def critical_quality(P, L_cr):
+    d_e = d_h
+    G_star = 3375*(1-P/P_c)**3
+    a = np.zeros_like(G_star)
+    for i in range(len(G_star)):
+        if G <= G_star[i]:
+            a[i] = (1+1.481e-4*(1-P[i]/P_c)**(-3)*G)**(-1)
+        elif G > G_star[i]:
+            a[i] = (1-P[i]/P_c)/(G/1000)**(1/3)
+    b = 0.199*(P_c/P - 1)**(0.4)*G*d_e**(1.4)
+    return d_h/d_e * (a*(L_cr)/(L_cr+b))
+
+def two_phase_prop_finder(N):
+    z_space, P, x_e, v_m, dP_fric, dP_grav, dP_acc = pressure_finder(N)
+    alpha = void_fraction(x_e)
+    rho_m = 1/v_m
+    x_cr = np.zeros(N+1)
+    z_sat = None
+    for i in range(len(x_e)):
+        if x_e[i] >= 0:
+            z_sat = z_space[i]
+            L_cr = z_space[i:] - z_sat # boiling length
+            x_cr[i:] = critical_quality(P[i:], L_cr) # isolates boiling region for x_cr
+            break
+    return z_space, rho_m, x_e, x_cr, alpha, z_sat
+
+def two_phase_plotter(N):
+    '''
+    Two phase property plotter only relevant to BWR
+    '''
+    z_space, rho_m, x_e, x_cr, alpha, z_sat = two_phase_prop_finder(N)
+    x = x_e.copy()
+    x[x < 0] = 0
+    x[x > 1] = 1
+
+    # Density
+    plt.figure()
+    plt.plot(rho_m, z_space, color=reactor_color, label='Mean Density')
+    if z_sat is not None:
+        plt.axhline(z_sat, color='gray', ls='--', label='Saturated Boiling')
+    plt.xlabel('Density (kg/m$^3$)')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-density-vs-z.png'))
+    plt.close()
+
+    # Quality and critical quality
+    if reactor_color == "blue":
+        reactor_colors = ['#070157', '#1200ff', '#00a2e8']
+    elif reactor_color == "red":
+        reactor_colors = ['#63001e', '#ff004c', '#ff4fb6']
+    plt.figure()
+    plt.plot(x_cr, z_space, color=reactor_colors[2], label='Critical Quality')
+    plt.plot(x, z_space, color=reactor_colors[0], label='Quality')
+    plt.plot(x_e, z_space, color=reactor_colors[1], ls='--', label='Equilibrium Quality')
+    if z_sat is not None:
+        plt.axhline(z_sat, color='gray', ls='-.', label='Saturated Boiling')
+    plt.xlabel('Quality')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-quality-vs-z.png'))
+    plt.close()
+
+    # Void fraction
+    plt.figure()
+    plt.plot(alpha, z_space, color=reactor_color, label='Void Fraction')
+    if z_sat is not None:
+        plt.axhline(z_sat, color='gray', ls='--', label='Saturated Boiling')
+    plt.xlabel('Void Fraction')
+    plt.ylabel('$z$ (m)')
+    plt.grid()
+    plt.legend()
+    plt.savefig(os.path.join(FIG_DIR, f'{reactor_name}-void-fraction-vs-z.png'))
+    plt.close()
+
+def w3_crit_heat_flux(P, x_e, h0):
+    '''
+    Units
+    q''_cr: BTU/hr-ft^2
+    P: psia
+    G: lb/hr-ft^2
+    h: BTU/lb
+    D_h: in
+    L: in
+    '''
+    P_us = P/6894.757 # psia
+    G_us = G*737.34 # lb/hr-ft^2
+    h_f_us = h_f(P)/2326 # BTU/lb
+    h0_us = h0/2326 # BTU/lb
+    D_h_us = d_h/0.0254 # in
+
+    part1 = (2.022 - 0.0004302*P_us) + (0.1722-0.0000984*P_us)*np.exp((18.177-0.004129*P_us)*x_e)
+    part2 = ((0.1484-1.596*x_e + 0.1729*x_e*np.abs(x_e))*G_us/1e6+1.037)
+    part3 = (1.157-0.869*x_e)
+    part4 = (0.2664 + 0.8357*np.exp(-3.151*D_h_us))
+    part5 = (0.8258 + 0.000794*(h_f_us-h0_us))
+
+    q_cr_SI = part1*part2*part3*part4*part5*1e6*3.15459 # W/m^2
+    return q_cr_SI
+
+def dnbr_finder(N):
+    z_space, P, x_e, v_m, dP_fric, dP_grav, dP_acc = pressure_finder(N)
+    dz = H/N
+    q_1p = q_flux(z_space)
+    q_cr = np.zeros(N+1)
+    dnbr = np.zeros(N+1)
+    dnbr_uniform = np.zeros(N+1)
+    Fs = np.zeros(N+1)
+
+    for i in range(N+1):
+        q_cr[i] = w3_crit_heat_flux(P[i], x_e[i], h0)
+
+        if q_1p[i] != 0:
+            dnbr_uniform[i] = q_cr[i]/q_1p[i]
+
+        if i != 0:
+            pass #LAST SEEN HERE
+
+
+
+def main():
+    #plot_heat(100)
+    #pressure_plotter(1000)
+    #temperature_plotter1(1000)
+    #temperature_plotter2(1000)
+
+    if reactor_type == 2:
+        two_phase_plotter(1000)
+
+main()
