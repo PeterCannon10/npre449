@@ -585,6 +585,7 @@ def temperature_deliverable(N):
     z_space, T_m, T_s, T_co, T_ci, T_fo, T_cl, z_onb, z_sat = temperature_finder2(N)
 
     z_max_cl = z_space[np.argmax(T_cl)]
+    print(f"z_max_cl = {z_max_cl}")
     z_values = [H/4, H/2, z_max_cl]
     z_names = ['z_quarter', 'z_half', 'z_max']
     r_f = d_fuel/2
