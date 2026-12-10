@@ -1,3 +1,15 @@
+"""
+Peter Cannon
+Github: PeterCannon10
+Date: 120926
+Class: NPRE 449
+Project: Final Computer Project
+
+Description
+-----------
+Solves for properties in a BWR and PWR hot channel for analysis in accompanying report (see GitHub repo for pdf)
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 import CoolProp.CoolProp as CP
@@ -5,13 +17,14 @@ import os
 
 reactor_type = int(input("Enter the type of reactor (1 for PWR, 2 for BWR): "))
 #reactor_type = 2
-debug_output = False #MAKE FALSE IN FINAL SUBMISSION
+debug_output = True # change to TRUE to see numerical values like maximum temperature
 
 #Directory for generated figures
 FIG_DIR = 'figures'
 
 #Creating figure directory for you (if you need)
 os.makedirs(FIG_DIR, exist_ok=True)
+
 
 """
 PWR
@@ -147,7 +160,6 @@ def determine_pressure_props(x_e):
     returns specific volume and friction factor for `pressure_finder()`
     '''
     Re = dimensionless_groups()[0]
-    #friction factor correlation (Blasius for one-phase and Darcy for two-phase)
     f_1p = 0.316*Re**(-0.25) # Blasius
     if x_e <= 0:
         #subcooled
@@ -183,8 +195,7 @@ def pressure_finder(N):
     v_m[0], f = determine_pressure_props(x_e=x_e[0])
 
     for i in range(N):
-        tau_f = 0.5*f*G**2*v_m[i] #may need to comeback, darcy friction factor is 4 times fanning friction factor. That is not accounted for here.
-        #tau_f = 2*f*G**2*v_m
+        tau_f = 0.5*f*G**2*v_m[i]
         friction = tau_f * (4/d_h)
         gravity = g/v_m[i]
 
@@ -543,12 +554,11 @@ def dnbr_finder(N):
 
         if reactor_type == 2:
             q_cr_BWR[i] = bwr_critical_flux(P[i], x_e[i])
-            if q_1p[i] > 0: # dont want to divide by 0
-                cpr[i] = q_cr_BWR[i]/q_1p[i] # REVISIT CPR
-    return z_space, dnbr, q_cr_PWR, q_cr_BWR, cpr, q_1p, Fs, x_e
+
+    return z_space, dnbr, q_cr_PWR, q_cr_BWR, q_1p, Fs, x_e
 
 def dnbr_plotter(N):
-    z_space, dnbr, q_cr_PWR, q_cr_BWR, cpr, q_1p, Fs, x_e = dnbr_finder(N)
+    z_space, dnbr, q_cr_PWR, q_cr_BWR, q_1p, Fs, x_e = dnbr_finder(N)
 
     min_idx = np.argwhere(dnbr[1:] == np.min(dnbr[1:]))[0][0] + 1 # Avoiding the 0 at idx 0
     mdnbr = dnbr[min_idx]
