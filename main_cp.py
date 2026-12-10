@@ -17,7 +17,7 @@ import os
 
 reactor_type = int(input("Enter the type of reactor (1 for PWR, 2 for BWR): "))
 #reactor_type = 2
-debug_output = True # change to TRUE to see numerical values like maximum temperature
+debug_output = False # change to TRUE to see numerical values like maximum temperature
 
 #Directory for generated figures
 FIG_DIR = 'figures'
@@ -543,6 +543,7 @@ def dnbr_finder(N):
 
     for i in range(N+1):
         q_cr_PWR[i] = w3_crit_heat_flux(P[i], x_e[i])
+        q_cr_BWR[i] = bwr_critical_flux(P[i], x_e[i])
 
         if i != 0:
             C = 4.23e6*(1-x_e[i])**7.9/(G**1.72) # 1/m
@@ -550,10 +551,11 @@ def dnbr_finder(N):
             F_num = C * np.trapezoid(integral_term, z_space[:(i+1)], dx=dz) # trapezoidal rule chosen for integral approx P.S. why doesnt np.trapz() work anymore? 
             F_denom = q_1p[i]*(1-np.exp(-C*z_space[i]))
             Fs[i] = F_num/F_denom
-            dnbr[i] = q_cr_PWR[i]/(Fs[i]*q_1p[i])
 
-        if reactor_type == 2:
-            q_cr_BWR[i] = bwr_critical_flux(P[i], x_e[i])
+            if reactor_type == 1:
+                dnbr[i] = q_cr_PWR[i]/(Fs[i]*q_1p[i])
+            elif reactor_type == 2:
+                dnbr[i] = q_cr_BWR[i]/(Fs[i]*q_1p[i])
 
     return z_space, dnbr, q_cr_PWR, q_cr_BWR, q_1p, Fs, x_e
 
